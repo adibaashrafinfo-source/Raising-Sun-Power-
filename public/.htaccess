@@ -20,3 +20,6 @@
     </FilesMatch>
   </IfModule>
 </IfModule>
+
+# cPanel's deploy copies the repository's folders as they are; never serve git metadata.
+RedirectMatch 404 /\.git

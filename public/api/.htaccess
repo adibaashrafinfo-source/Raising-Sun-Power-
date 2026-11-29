@@ -1,0 +1,7 @@
+# Only upload.php is meant to be called; the config is never served.
+<Files "config.php">
+  Require all denied
+</Files>
+<Files "config.sample.php">
+  Require all denied
+</Files>

@@ -1,4 +1,5 @@
 import { type CompressOptions, compressImage } from "@/lib/compress-image"
+import { uploadToHost } from "@/lib/host-storage"
 import { supabase } from "@/lib/supabase"
 
 export type UploadedImage = {
@@ -22,6 +23,11 @@ export async function uploadImageToBucket(
   options?: CompressOptions,
 ): Promise<UploadedImage> {
   const { file: optimized, originalSize, compressed } = await compressImage(file, options)
+  // Stored on the site's own hosting when it is available, so Supabase storage stays free for the
+  // rest; Supabase is the fallback (local development, or the endpoint not deployed yet).
+  const hostedUrl = await uploadToHost(optimized, "image")
+  if (hostedUrl) return { url: hostedUrl, originalSize, size: optimized.size, compressed }
+
   const ext = optimized.name.split(".").pop() || "jpg"
   const path = `${crypto.randomUUID()}.${ext}`
 
