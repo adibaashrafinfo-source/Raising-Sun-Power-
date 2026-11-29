@@ -252,10 +252,7 @@ export default function AdminCmsPage() {
             </Button>
           </Section>
         ) : (
-          <p className="rounded-xl border border-dashed border-border p-3 text-xs text-muted">
-            Footer logo size and the editable footer logos need <b>rsp_footer_branding.sql</b> to be run once in
-            Supabase.
-          </p>
+          <SetupNotice />
         )}
 
         {/* Hero */}
@@ -334,6 +331,49 @@ export default function AdminCmsPage() {
         </Button>
       </form>
     </div>
+  )
+}
+
+const FOOTER_SQL = `alter table site_content add column if not exists footer_logo_height integer not null default 80;
+alter table site_content add column if not exists footer_badges jsonb not null default '[]'::jsonb;
+update site_content
+set footer_badges = '[
+  {"url": "/badges/dncc.jpg", "alt": "Dhaka North City Corporation", "height": 80, "zoom": 1.65},
+  {"url": "/badges/sreda-stakeholder.png", "alt": "SREDA Stakeholder", "height": 76},
+  {"url": "/badges/trustpilot.png", "alt": "Review us on Trustpilot", "height": 80}
+]'::jsonb
+where id = 1 and jsonb_array_length(footer_badges) = 0;
+notify pgrst, 'reload schema';`
+
+/** Shown until the two footer columns exist: the upload editor needs them, so say how to add them. */
+function SetupNotice() {
+  return (
+    <Section
+      title='Footer — "Registered & trusted" logos'
+      subtitle="One-time setup: the database needs two small columns before the footer logos can be uploaded here."
+    >
+      <ol className="list-decimal pl-5 text-sm text-text">
+        <li>Open Supabase → SQL Editor → New query.</li>
+        <li>Copy the SQL below, paste it, press Run.</li>
+        <li>Come back to this page and refresh. The upload boxes appear.</li>
+      </ol>
+      <pre className="max-h-56 overflow-auto rounded-xl border border-border bg-surface-2 p-3 text-[11.5px] leading-relaxed text-text">
+        {FOOTER_SQL}
+      </pre>
+      <Button
+        type="button"
+        variant="outline"
+        className="self-start"
+        onClick={() => {
+          navigator.clipboard
+            .writeText(FOOTER_SQL)
+            .then(() => toast.success("SQL copied"))
+            .catch(() => toast.error("Couldn't copy — select the text and copy it"))
+        }}
+      >
+        Copy SQL
+      </Button>
+    </Section>
   )
 }
 
