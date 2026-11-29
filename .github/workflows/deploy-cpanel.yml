@@ -41,6 +41,14 @@ jobs:
           test -n "$VITE_SUPABASE_ANON_KEY" || { echo "Add the VITE_SUPABASE_ANON_KEY secret first"; exit 1; }
           npm run build
 
+      - name: Write the upload endpoint's config (public values only)
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          php -r '$c = ["supabase_url" => getenv("VITE_SUPABASE_URL"), "supabase_anon_key" => getenv("VITE_SUPABASE_ANON_KEY")]; file_put_contents("dist/api/config.php", "<?php\nreturn " . var_export($c, true) . ";\n");'
+          php -l dist/api/config.php
+
       - name: Publish dist to the deploy branch
         run: |
           cd dist

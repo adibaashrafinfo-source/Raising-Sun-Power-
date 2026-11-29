@@ -1,3 +1,4 @@
+import { deleteFromHost, isHostedFile, uploadToHost } from "@/lib/host-storage"
 import { supabase } from "@/lib/supabase"
 
 export const DATASHEET_BUCKET = "product-datasheets"
@@ -91,6 +92,11 @@ export async function uploadDatasheet(file: File): Promise<UploadedDatasheet> {
     throw new DatasheetRejectedError(`That file isn't really a .${ext} — its contents don't match.`)
   }
 
+  // Datasheets are the big files, so they go to the site's own hosting. Supabase is only the
+  // fallback for when that endpoint is not available (for instance local development).
+  const hostedUrl = await uploadToHost(file, "datasheet")
+  if (hostedUrl) return { url: hostedUrl, filename, path: hostedUrl }
+
   const path = `${crypto.randomUUID()}.${ext}`
   const { error } = await supabase.storage.from(DATASHEET_BUCKET).upload(path, file, {
     contentType: KINDS[ext].mime,
@@ -112,6 +118,10 @@ export function datasheetPathFromUrl(url: string | null | undefined): string | n
 
 /** Best-effort removal; a failure here must not block saving the product. */
 export async function deleteDatasheet(url: string | null | undefined): Promise<void> {
+  if (isHostedFile(url)) {
+    await deleteFromHost(url as string)
+    return
+  }
   const path = datasheetPathFromUrl(url)
   if (!path) return
   await supabase.storage.from(DATASHEET_BUCKET).remove([path])
