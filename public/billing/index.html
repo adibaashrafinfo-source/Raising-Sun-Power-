@@ -452,6 +452,7 @@ async function initStore(){
     S.seeded=true;lsSave();
   }
   cloud.ready=true;render();
+  loadBrandLogo();setInterval(loadBrandLogo,30000);
   loadWebCustomers();setInterval(function(){if(!document.hidden)loadWebCustomers()},120000);
   loadOverview();setInterval(function(){if(!document.hidden)loadOverview()},60000);
   loadWebProducts();setInterval(function(){if(!document.hidden)loadWebProducts()},60000);
@@ -639,7 +640,23 @@ function footHTML(d,t,st,isQ){
   var terms=d.terms?'<div class="sh-sec keep"><h3>Terms &amp; Conditions</h3>'+termsHTML(d,t)+'</div>':'';
   return hlHTML(d)+(left?'<div class="sh-sec keep">'+left+'</div>':'')+terms+(isQ?energyHTML(d,t):'');
 }
-function logoHTML(st){return '<div class="sh-logo"><img class="wmk" src="'+LOGO2+'" alt="Rising Sun Power BD"></div>'}
+/* The logo on every document is the one uploaded in the admin CMS (falls back to the built-in one only if none is set). */
+var brandLogo={url:'',data:'',w:0,h:0};
+function logoSrc(){return brandLogo.data||LOGO2}
+async function loadBrandLogo(){
+  var br=null;try{br=window.parent.__rspBilling}catch(e){}
+  var u=br&&br.getLogoUrl?br.getLogoUrl():'';
+  if(!u||(u===brandLogo.url&&brandLogo.data))return;
+  try{
+    var r=await fetch(u,{cache:'no-cache'});if(!r.ok)throw new Error('logo');
+    var b=await r.blob();
+    var d=await new Promise(function(res,rej){var f=new FileReader();f.onload=function(){res(f.result)};f.onerror=rej;f.readAsDataURL(b)});
+    var dim=await new Promise(function(res){var im=new Image();im.onload=function(){res([im.naturalWidth,im.naturalHeight])};im.onerror=function(){res([0,0])};im.src=d});
+    brandLogo={url:u,data:d,w:dim[0],h:dim[1]};
+  }catch(e){brandLogo={url:u,data:u,w:0,h:0}}
+  if(view.name==='edit')updateEdit();
+}
+function logoHTML(st){return '<div class="sh-logo"><img class="wmk" src="'+logoSrc()+'" alt="Rising Sun Power BD"></div>'}
 function contactHTML(st){
   var L=[];
   if(st.phones)L.push(['Call',st.phones]);
@@ -692,16 +709,18 @@ function sheetHTML(d){
 function standaloneHTML(d){
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(d.number)+'</title>'
   +'<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Figtree:wght@400;500;600;700&family=Hind+Siliguri:wght@400;500;600&display=swap">'
-  +'<style>@page{size:A4;margin:0}body{margin:0;background:#e6ebf4;padding:24px;display:flex;justify-content:center}.sheet{box-shadow:0 8px 30px rgba(16,32,74,.18)}'
+  +'<style>@page{size:A4;margin:25.4mm}body{margin:0;background:#e6ebf4;padding:24px;display:flex;justify-content:center}.sheet{box-shadow:0 8px 30px rgba(16,32,74,.18)}'
   +'.pbtn{position:fixed;top:12px;right:12px;background:#0284c7;color:#fff;border:0;border-radius:8px;padding:10px 16px;font:600 14px Figtree,Arial,sans-serif;cursor:pointer}'
-  +'@media print{body{background:#fff;padding:0}.sheet{box-shadow:none}.pbtn{display:none}}'+SHEET_CSS+'</style></head><body>'
+  +SHEET_CSS+'@media print{body{background:#fff;padding:0;display:block}.sheet{box-shadow:none;width:auto!important;min-height:0!important;padding:0!important}.sh-items thead{display:table-header-group}.sh-items tr,.keep,.sh-bottom,.sh-sign,.sh-pt tr,.tl2 li{break-inside:avoid;page-break-inside:avoid}.sh-foot{margin-top:14px}.pbtn{display:none}}</style></head><body>'
   +'<button class="pbtn" onclick="window.print()">Print / Save as PDF</button>'+sheetHTML(d)+'</body></html>';
 }
 async function makePdf(d){
+  await loadBrandLogo();
   if(!window.html2canvas||!window.jspdf)throw new Error('PDF tools did not load. Use the HTML download instead.');
   var host=document.createElement('div'),st=cfg();
-  host.style.cssText='position:fixed;left:-10000px;top:0;width:794px;background:#fff';
-  host.innerHTML='<style>'+SHEET_CSS+'</style>'+sheetHTML(d);
+  host.style.cssText='position:fixed;left:-10000px;top:0;width:602px;background:#fff';
+  /* the sheet fills the area inside the 1-inch margins: 159.2 mm wide = 602 px */
+  host.innerHTML='<style>'+SHEET_CSS+'.sheet{width:602px!important;min-height:0!important;padding:0!important}.sh-foot{margin-top:14px}</style>'+sheetHTML(d);
   document.body.appendChild(host);
   try{
     if(document.fonts&&document.fonts.ready)await document.fonts.ready;
@@ -711,14 +730,17 @@ async function makePdf(d){
     if(!(sc>=1))sc=1;
     var canvas=await window.html2canvas(sh0,{scale:sc,backgroundColor:'#ffffff',useCORS:true});
     var sheet=host.querySelector('.sheet'),sr=sheet.getBoundingClientRect(),kf=canvas.width/sr.width;
-    var keeps=[].slice.call(sheet.querySelectorAll('.sh-items tbody tr,.keep,.sh-bottom,.sh-sign')).map(function(el){var r=el.getBoundingClientRect();return [(r.top-sr.top)*kf,(r.bottom-sr.top)*kf]});
-    var pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),pw=210,ph=297,ppm=canvas.width/pw,FOOT=12,TOP2=8,y=0,first=true;
-    while(y<canvas.height){
-      var top=first?0:TOP2,pageH=Math.floor((ph-FOOT-top)*ppm),end=Math.min(y+pageH,canvas.height);
+    /* blocks that must not be cut across two pages (a product row, the totals, the signatures...) */
+    var keeps=[].slice.call(sheet.querySelectorAll('.sh-items tbody tr,.keep,.sh-bottom,.sh-sign,.sh-pt tbody tr,.tl2 li,.sh-hl>div,.pbox')).map(function(el){var r=el.getBoundingClientRect();return [(r.top-sr.top)*kf,(r.bottom-sr.top)*kf]});
+    var M=25.4,pw=210,ph=297,cw=pw-2*M,chh=ph-2*M,ppm=canvas.width/cw,pageH=Math.floor(chh*ppm);
+    var pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),y=0,first=true;
+    while(y<canvas.height-1){
+      var end=Math.min(y+pageH,canvas.height);
       if(end<canvas.height){
-        for(var pass=0;pass<6;pass++){
+        /* fill the page to the bottom margin; if a block straddles it, that block starts the next page */
+        for(var pass=0;pass<8;pass++){
           var moved=false;
-          keeps.forEach(function(k){if(k[0]<end&&k[1]>end&&k[0]>y+pageH*0.35&&(k[1]-k[0])<pageH*0.9){end=Math.floor(k[0]);moved=true}});
+          keeps.forEach(function(k){if(k[0]<end-1&&k[1]>end+1&&k[0]>y+8&&(k[1]-k[0])<pageH){end=Math.floor(k[0]);moved=true}});
           if(!moved)break;
         }
       }
@@ -727,13 +749,13 @@ async function makePdf(d){
       var cx=c.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,c.width,h);
       cx.drawImage(canvas,0,y,canvas.width,h,0,0,canvas.width,h);
       if(!first)pdf.addPage();
-      pdf.addImage(c.toDataURL('image/jpeg',0.98),'JPEG',0,top,pw,h/ppm);
+      pdf.addImage(c.toDataURL('image/jpeg',0.98),'JPEG',M,M,cw,h/ppm);
       first=false;y=end;
     }
     var np=pdf.getNumberOfPages(),lab=String(st.name+' - '+(d.type==='quotation'?'Quotation':'Invoice')+' '+d.number).replace(/[^\x20-\x7E]/g,'');
     for(var p=1;p<=np;p++){
-      pdf.setPage(p);pdf.setDrawColor(226,232,240);pdf.setLineWidth(0.2);pdf.line(12,ph-10,pw-12,ph-10);
-      pdf.setFontSize(8);pdf.setTextColor(100,116,139);pdf.text(lab,12,ph-6);pdf.text('Page '+p+' of '+np,pw-12,ph-6,{align:'right'});
+      pdf.setPage(p);pdf.setDrawColor(226,232,240);pdf.setLineWidth(0.2);pdf.line(M,ph-M+5,pw-M,ph-M+5);
+      pdf.setFontSize(8);pdf.setTextColor(100,116,139);pdf.text(lab,M,ph-M+10);pdf.text('Page '+p+' of '+np,pw-M,ph-M+10,{align:'right'});
     }
     return pdf.output('blob');
   }finally{host.remove()}
@@ -903,7 +925,11 @@ function docXlsx(d){
   add([]);
   String(st.offices||'').split('\n').filter(function(x){return x.trim()}).forEach(function(x){var rr=add([x]);M.push('A'+rr+':H'+rr)});
   var imgs=[],b64=function(u){var s=atob(u.split(',')[1]),a=new Uint8Array(s.length);for(var q=0;q<s.length;q++)a[q]=s.charCodeAt(q);return a};
-  try{imgs.push({data:b64(LOGO2),ext:'png',col:0,row:0,colOff:4,rowOff:3,w:200,h:72,name:'Logo'})}catch(e){}
+  try{
+    var lg=brandLogo.data&&brandLogo.data.indexOf('data:')===0?brandLogo.data:LOGO2,lm=/^data:image\/(png|jpe?g)/i.exec(lg),lx=lm?(lm[1].toLowerCase()==='png'?'png':'jpeg'):'png';
+    var lw=(lg===LOGO2||!brandLogo.w||!brandLogo.h)?200:Math.round(72*brandLogo.w/brandLogo.h);
+    imgs.push({data:b64(lg),ext:lx,col:0,row:0,colOff:4,rowOff:3,w:Math.min(lw,260),h:72,name:'Logo'});
+  }catch(e){}
   if(st.qr!=='0'){try{var qu=qrPng(bizVCard(st));if(qu)imgs.push({data:b64(qu),ext:'png',col:7,row:0,colOff:30,rowOff:3,w:74,h:74,name:'QR'})}catch(e){}}
   return makeXlsx([{name:isQ?'Quotation':'Invoice',plain:true,rows:R,widths:[6,40,30,8,8,22,16,18],heights:H,merges:M,images:imgs}]);
 }
@@ -1337,6 +1363,7 @@ async function act(a,t){
   if(a==='xlsx'){var sx=JSON.parse(JSON.stringify(draft));try{saveFile(fname(sx,'xlsx'),docXlsx(sx))}catch(e){toast('Could not build the Excel file',true)}return}
   if(a==='pdf'||a==='html'){
     var snap=JSON.parse(JSON.stringify(draft));
+    await loadBrandLogo();
     if(a==='html'){saveFile(fname(snap,'html'),standaloneHTML(snap));return}
     t.disabled=true;var old=t.textContent;t.textContent='Preparing…';
     try{var blob=await makePdf(snap);await saveFile(fname(snap,'pdf'),blob)}catch(e){toast(e.message||'Could not build the PDF',true)}

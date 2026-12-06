@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
+import { useSiteContent } from "@/hooks/use-site-content"
 import { useAuth } from "@/lib/auth-provider"
 import {
   fetchCustomerDueTotal,
@@ -102,6 +103,8 @@ declare global {
       loadOverview: () => Promise<FinanceOverview>
       /** Everyone who has registered or ordered on the website, for the Customers list. */
       loadCustomers: () => Promise<WebCustomer[]>
+      /** The logo uploaded in the CMS, printed on every invoice and quotation. */
+      getLogoUrl: () => string | null
     }
   }
 }
@@ -115,6 +118,9 @@ declare global {
 export default function AdminBillingPage({ view }: { view: BillingView }) {
   const { profile, user } = useAuth()
   const [ready, setReady] = useState(false)
+  const { data: cms } = useSiteContent()
+  const logoRef = useRef<string | null>(null)
+  logoRef.current = cms?.header_logo_url || null
 
   useEffect(() => {
     if (!profile) return
@@ -122,6 +128,7 @@ export default function AdminBillingPage({ view }: { view: BillingView }) {
       supabase,
       loadOverview,
       loadCustomers,
+      getLogoUrl: () => logoRef.current,
       user: {
         u: user?.email ?? profile.id,
         name: profile.full_name || user?.email || "Admin",
