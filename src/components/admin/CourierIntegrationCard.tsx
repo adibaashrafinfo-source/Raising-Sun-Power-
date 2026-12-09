@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { PathaoIntegrationForm } from "@/components/admin/PathaoIntegrationForm"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   useCourierSettings,
@@ -14,7 +15,10 @@ import {
 import { formatBDT, getErrorMessage } from "@/lib/utils"
 
 /** The couriers this panel can configure. More can be added as they are built. */
-const PROVIDERS = [{ value: "steadfast", label: "Steadfast Courier" }]
+const PROVIDERS = [
+  { value: "steadfast", label: "Steadfast Courier" },
+  { value: "pathao", label: "Pathao Courier" },
+]
 
 /**
  * Courier credentials. The saved key and secret are never sent to the browser —
@@ -73,7 +77,7 @@ export function CourierIntegrationCard() {
       </div>
       <p className="mb-4 text-xs text-muted">
         Book orders with a courier straight from the Orders page. The keys are stored server-side and
-        every call to the courier is made from a Supabase edge function — they never reach the browser.
+        every call to the courier is made from the server — they never reach the browser.
       </p>
 
       <div className="flex flex-col gap-3.5">
@@ -96,6 +100,10 @@ export function CourierIntegrationCard() {
           </select>
         </div>
 
+        {provider === "pathao" ? (
+          <PathaoIntegrationForm />
+        ) : (
+          <>
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           <div>
             <Label className="mb-1.5 block">API Key</Label>
@@ -149,6 +157,8 @@ export function CourierIntegrationCard() {
             {saveCredentials.isPending ? "Saving…" : "Save Courier Keys"}
           </Button>
         </div>
+          </>
+        )}
       </div>
     </div>
   )

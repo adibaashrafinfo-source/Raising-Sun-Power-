@@ -67,6 +67,10 @@ export default function SolarCalculatorPage() {
     [step, totalLoad, dailyWh, backupHours, batteryType, calculatorSettings],
   )
 
+  const headroom = configFromSettings(calculatorSettings).inverterHeadroom
+  const headroomPct = Math.round((headroom - 1) * 100)
+  const headroomX = Number(headroom.toFixed(3))
+
   const goToQuote = () => {
     navigate("/get-quotation", {
       state: { load: totalLoad, backupHours, fromCalculator: true },
@@ -74,7 +78,7 @@ export default function SolarCalculatorPage() {
   }
 
   const waMessage = result
-    ? `Hi RSP, my solar estimate: ~${result.solarWp}Wp panel, ${result.inverterVA}VA inverter, ${result.batteryAh}Ah battery for ${totalLoad}W load and ${backupHours}h backup. Please advise.`
+    ? `Hi RSP, my solar estimate: ~${result.solarWp}Wp panel, ${result.inverterW}W inverter, ${result.batteryAh}Ah battery for ${totalLoad}W load and ${backupHours}h backup. Please advise.`
     : "Hi RSP, I'd like help sizing a solar system."
 
   return (
@@ -236,10 +240,10 @@ export default function SolarCalculatorPage() {
                 <span className="mb-3 inline-flex size-12 items-center justify-center rounded-2xl bg-orange-500/16">
                   <Zap className="size-6 text-orange-500" />
                 </span>
-                <div className="font-heading text-[28px] font-extrabold text-text">{result.inverterVA} VA</div>
+                <div className="font-heading text-[28px] font-extrabold text-text">{result.inverterW} W</div>
                 <div className="mt-1 text-[13px] text-muted">Inverter</div>
                 <div className="mt-1.5 text-[12.5px] text-muted">
-                  ≈ {Math.round(result.inverterVA * 0.8)} W real power · 30% safety headroom included
+                  For a {totalLoad} W load · {headroomPct}% safety headroom included
                 </div>
               </div>
               <div className="rounded-[18px] border border-border bg-surface-2 p-6 text-center">
@@ -271,8 +275,8 @@ export default function SolarCalculatorPage() {
               {expandHow && (
                 <div className="flex flex-col gap-3 bg-surface p-[18px] text-[13.5px] leading-relaxed text-muted">
                   <div>
-                    <b className="text-text">Inverter size</b> = Total Load ({totalLoad}W) × 1.275 safety
-                    margin, rounded up to the nearest common inverter size.
+                    <b className="text-text">Inverter size (W)</b> = Total Load ({totalLoad}W) × {headroomX} safety
+                    margin, rounded up to the nearest common inverter size in watts.
                   </div>
                   <div>
                     <b className="text-text">Battery (Ah)</b> = (Load × Backup Hours) ÷ (12V × 0.5 depth-of-discharge

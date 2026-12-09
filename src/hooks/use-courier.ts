@@ -1,6 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import {
+  fetchPathaoStatus,
+  savePathaoCredentials,
+  setPathaoStore,
+  testPathaoConnection,
+} from "@/lib/queries/pathao"
+import {
   type SendToCourierInput,
   fetchCourierOrders,
   fetchCourierSettings,
@@ -13,6 +19,31 @@ import {
 
 export function useCourierSettings() {
   return useQuery({ queryKey: ["courier-settings"], queryFn: fetchCourierSettings })
+}
+
+/** Pathao runs from the hosting, so a missing service shows up as an error: treat that as "not set up". */
+export function usePathaoStatus() {
+  return useQuery({ queryKey: ["pathao-status"], queryFn: fetchPathaoStatus, retry: false, staleTime: 60_000 })
+}
+
+export function useSavePathaoCredentials() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: savePathaoCredentials,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["pathao-status"] }),
+  })
+}
+
+export function useTestPathaoConnection() {
+  return useMutation({ mutationFn: testPathaoConnection })
+}
+
+export function useSetPathaoStore() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: setPathaoStore,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["pathao-status"] }),
+  })
 }
 
 export function useCourierOrders(status?: string) {
@@ -53,7 +84,9 @@ export function useSendOrderToCourier() {
 }
 
 export function useRefreshCourierStatus() {
-  return useCourierOrderMutation((orderId: string) => refreshCourierStatus(orderId))
+  return useCourierOrderMutation((args: { orderId: string; provider?: string | null }) =>
+    refreshCourierStatus(args.orderId, args.provider),
+  )
 }
 
 export function useSyncAllCourierStatuses() {

@@ -19,6 +19,8 @@ export type NavItem = {
   badge?: string
   /** Entries for the dropdown this item opens on hover. */
   panel?: MenuPanelItem[]
+  /** Never moved into the "More" overflow, however narrow the bar gets. */
+  pinned?: boolean
 }
 
 /** Room kept free for the "More" button once anything has to move into it. */
@@ -53,18 +55,15 @@ export function MainNav({
   onClose: () => void
 }) {
   const rowRef = useRef<HTMLDivElement>(null)
-  const [limit, setLimit] = useState(items.length)
-  // Bumped to force a fresh measuring pass: when nothing is in "More" yet the
-  // limit does not change on resize, so no render (and no measuring) follows.
+  // Keys of the items that did not fit and live in "More". Every item is always rendered (a hidden
+  // one is taken out of the flow but keeps its width), so each pass can measure all of them.
+  const [hiddenKeys, setHiddenKeys] = useState<string[]>([])
   const [pass, setPass] = useState(0)
 
   useEffect(() => {
     const row = rowRef.current
     if (!row) return
-    const observer = new ResizeObserver(() => {
-      setLimit(items.length)
-      setPass((p) => p + 1)
-    })
+    const observer = new ResizeObserver(() => setPass((p) => p + 1))
     observer.observe(row)
     return () => observer.disconnect()
   }, [items.length])
@@ -72,36 +71,45 @@ export function MainNav({
   useLayoutEffect(() => {
     const row = rowRef.current
     if (!row) return
-    const itemEls = (Array.from(row.children) as HTMLElement[]).filter((k) => k.dataset.nav === "item")
-    // Already sliced: the hidden items' widths are unknown, so wait for a full pass.
-    if (itemEls.length < items.length) return
+    const els = new Map<string, HTMLElement>()
+    for (const el of Array.from(row.children) as HTMLElement[]) {
+      if (el.dataset.nav === "item" && el.dataset.key) els.set(el.dataset.key, el)
+    }
+    if (els.size < items.length) return
 
     const total = row.clientWidth
     const gap = Number.parseFloat(getComputedStyle(row).columnGap) || 0
-    const fitCount = (reserve: number) => {
-      let used = reserve
-      for (let i = 0; i < itemEls.length; i++) {
-        used += itemEls[i].offsetWidth + gap
-        if (used > total) return i
-      }
-      return items.length
-    }
-    const fits = fitCount(0)
-    setLimit(fits === items.length ? items.length : fitCount(MORE_RESERVE))
-  }, [items, limit, pass])
+    const width = (key: string) => (els.get(key)?.offsetWidth ?? 0) + gap
+    const all = items.reduce((sum, item) => sum + width(item.key), 0)
 
-  const visible = items.slice(0, limit)
-  const overflow = items.slice(limit)
+    const hidden: string[] = []
+    if (all > total) {
+      // Pinned items (Calculator, Services…) never go into "More": the items that give way are
+      // the unpinned ones, last first, until what is left fits beside the "More" button.
+      let used = all + MORE_RESERVE
+      for (let i = items.length - 1; i >= 0 && used > total; i--) {
+        if (items[i].pinned) continue
+        hidden.push(items[i].key)
+        used -= width(items[i].key)
+      }
+    }
+    setHiddenKeys((prev) => (prev.length === hidden.length && prev.every((k, i) => k === hidden[i]) ? prev : hidden))
+  }, [items, pass])
+
+  const overflow = items.filter((item) => hiddenKeys.includes(item.key))
 
   return (
     <div ref={rowRef} className="flex items-center justify-between gap-0 overflow-hidden py-2">
-      {visible.map((item) => {
+      {items.map((item) => {
         const isOpen = openKey === item.key
+        const isHidden = hiddenKeys.includes(item.key)
         return (
           <div
             key={item.key}
             data-nav="item"
-            className="shrink-0"
+            data-key={item.key}
+            aria-hidden={isHidden || undefined}
+            className={cn("shrink-0", isHidden && "pointer-events-none invisible absolute")}
             onMouseEnter={item.panel ? (e) => onOpen(item.key, e.currentTarget) : undefined}
             onMouseLeave={item.panel ? onClose : undefined}
           >
