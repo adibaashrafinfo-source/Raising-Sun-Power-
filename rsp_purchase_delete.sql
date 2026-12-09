@@ -20,7 +20,7 @@ declare
   v_location uuid;
   it record;
 begin
-  if not fn_is_admin() then raise exception 'Only an admin can delete a purchase return.'; end if;
+  if auth.uid() is not null and not fn_is_admin() then raise exception 'Only an admin can delete a purchase return.'; end if;
   select * into v_ret from purchase_returns where id = p_id for update;
   if not found then raise exception 'That purchase return no longer exists.'; end if;
 
@@ -51,7 +51,7 @@ declare
   r record;
   it record;
 begin
-  if not fn_is_admin() then raise exception 'Only an admin can delete a purchase.'; end if;
+  if auth.uid() is not null and not fn_is_admin() then raise exception 'Only an admin can delete a purchase.'; end if;
   select * into v_p from purchases where id = p_id for update;
   if not found then raise exception 'That purchase no longer exists.'; end if;
 
@@ -92,7 +92,7 @@ declare
   v_s suppliers%rowtype;
   r record;
 begin
-  if not fn_is_admin() then raise exception 'Only an admin can delete a supplier.'; end if;
+  if auth.uid() is not null and not fn_is_admin() then raise exception 'Only an admin can delete a supplier.'; end if;
   select * into v_s from suppliers where id = p_id for update;
   if not found then raise exception 'That supplier no longer exists.'; end if;
 
@@ -117,6 +117,11 @@ begin
 end;
 $$;
 
+-- Only signed-in admins can call these from the site; the SQL editor (no signed-in user) may run them too,
+-- which is how the one-off purge works. Anonymous visitors cannot call them at all.
+revoke execute on function fn_delete_purchase_return(uuid) from public, anon;
+revoke execute on function fn_delete_purchase(uuid) from public, anon;
+revoke execute on function fn_delete_supplier(uuid) from public, anon;
 grant execute on function fn_delete_purchase_return(uuid) to authenticated;
 grant execute on function fn_delete_purchase(uuid) to authenticated;
 grant execute on function fn_delete_supplier(uuid) to authenticated;
