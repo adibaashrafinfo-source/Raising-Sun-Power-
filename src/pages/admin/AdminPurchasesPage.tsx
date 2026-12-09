@@ -46,8 +46,8 @@ export default function AdminPurchasesPage() {
     try {
       await deletePurchase.mutateAsync(purchase.id)
       toast.success("Purchase deleted")
-    } catch {
-      toast.error("Couldn't delete this purchase")
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Couldn't delete this purchase"))
     }
   }
 

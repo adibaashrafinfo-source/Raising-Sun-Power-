@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -7,10 +8,12 @@ import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   useCreatePurchaseReturn,
+  useDeletePurchaseReturn,
   usePurchaseItems,
   usePurchaseReturns,
   usePurchases,
 } from "@/hooks/use-admin"
+import { useAuth } from "@/lib/auth-provider"
 import { formatBDT, getErrorMessage } from "@/lib/utils"
 
 export default function AdminPurchaseReturnsPage() {
@@ -21,6 +24,18 @@ export default function AdminPurchaseReturnsPage() {
   const [returnQty, setReturnQty] = useState<Record<string, string>>({})
   const { data: items = [] } = usePurchaseItems(purchaseId || undefined)
   const createReturn = useCreatePurchaseReturn()
+  const deleteReturn = useDeletePurchaseReturn()
+  const { isAdmin } = useAuth()
+
+  const handleDelete = async (id: string, number: string) => {
+    if (!confirm(`Delete return "${number}"? The stock it took out is put back. This can't be undone.`)) return
+    try {
+      await deleteReturn.mutateAsync(id)
+      toast.success("Purchase return deleted")
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Couldn't delete this return"))
+    }
+  }
 
   const selectedPurchase = purchases.find((p) => p.id === purchaseId)
 
@@ -140,6 +155,7 @@ export default function AdminPurchaseReturnsPage() {
                 <th className="px-4 py-3 font-semibold">Date</th>
                 <th className="px-4 py-3 font-semibold">Amount</th>
                 <th className="px-4 py-3 font-semibold">Reason</th>
+                {isAdmin && <th className="px-4 py-3 font-semibold" />}
               </tr>
             </thead>
             <tbody>
@@ -151,6 +167,20 @@ export default function AdminPurchaseReturnsPage() {
                   <td className="px-4 py-3 text-muted">{r.return_date}</td>
                   <td className="px-4 py-3 tabular-nums text-text">{formatBDT(r.total_amount)}</td>
                   <td className="px-4 py-3 text-muted">{r.reason ?? "—"}</td>
+                  {isAdmin && (
+                    <td className="px-4 py-3 text-right">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        title="Delete"
+                        className="text-red-500 hover:text-red-600"
+                        disabled={deleteReturn.isPending}
+                        onClick={() => handleDelete(r.id, r.return_number)}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

@@ -757,17 +757,19 @@ export async function fetchSuppliers(): Promise<Supplier[]> {
 export async function upsertSupplier(supplier: Partial<Supplier> & { name: string }) {
   if (supplier.id) {
     const { id, ...patch } = supplier
-    const { error } = await supabase.from("suppliers").update(patch).eq("id", id)
+    // select() so a change the database silently refused is reported instead of looking saved.
+    const { data, error } = await supabase.from("suppliers").update(patch).eq("id", id).select("id")
     if (error) throw error
+    if (!data || data.length === 0) throw new Error("Nothing was saved — you may not have permission to edit suppliers.")
   } else {
     const { error } = await supabase.from("suppliers").insert(supplier)
     if (error) throw error
   }
 }
 
+/** Removes the supplier together with its purchases, returns, payments and orders (fn_delete_supplier). */
 export async function deleteSupplier(id: string) {
-  const { error } = await supabase.from("suppliers").delete().eq("id", id)
-  if (error) throw error
+  await runDeleteFunction("fn_delete_supplier", id)
 }
 
 export async function fetchSupplierPurchases(supplierId: string): Promise<Purchase[]> {
@@ -802,71 +804,27 @@ export async function fetchPurchases(): Promise<Purchase[]> {
   return (data as unknown as Purchase[]) ?? []
 }
 
-// Deleting a purchase has no DB trigger to reverse its stock-IN /
-// supplier-due effects (only creation is automated), so this manually
-// undoes both before removing the row — otherwise stock and supplier dues
-// would silently drift from reality. purchase_items cascade-deletes with
-// the parent row.
+/**
+ * Deleting runs inside the database (fn_delete_purchase in rsp_purchase_delete.sql): it removes the
+ * purchase's returns and payments, takes its stock back out and lowers the supplier's due in one
+ * transaction, so a failure can never leave stock or dues half-changed.
+ */
+async function runDeleteFunction(fn: string, id: string): Promise<void> {
+  const { error } = await supabase.rpc(fn, { p_id: id })
+  if (error) {
+    if (error.code === "PGRST202" || /could not find the function/i.test(error.message)) {
+      throw new Error("Delete isn't set up yet: run rsp_purchase_delete.sql once in the Supabase SQL editor.")
+    }
+    throw error
+  }
+}
+
 export async function deletePurchase(id: string): Promise<void> {
-  const { data: purchase, error: purchaseFetchError } = await supabase
-    .from("purchases")
-    .select("supplier_id, due_amount, location_id")
-    .eq("id", id)
-    .single()
-  if (purchaseFetchError) throw purchaseFetchError
+  await runDeleteFunction("fn_delete_purchase", id)
+}
 
-  const { data: items, error: itemsError } = await supabase
-    .from("purchase_items")
-    .select("product_id, quantity")
-    .eq("purchase_id", id)
-  if (itemsError) throw itemsError
-
-  for (const item of items ?? []) {
-    const { data: stockRow, error: stockFetchError } = await supabase
-      .from("product_stock")
-      .select("quantity")
-      .eq("product_id", item.product_id)
-      .eq("location_id", purchase.location_id)
-      .maybeSingle()
-    if (stockFetchError) throw stockFetchError
-
-    const { error: stockUpdateError } = await supabase
-      .from("product_stock")
-      .update({ quantity: Math.max((stockRow?.quantity ?? 0) - item.quantity, 0) })
-      .eq("product_id", item.product_id)
-      .eq("location_id", purchase.location_id)
-    if (stockUpdateError) throw stockUpdateError
-
-    const { error: movementError } = await supabase.from("stock_movements").insert({
-      product_id: item.product_id,
-      location_id: purchase.location_id,
-      movement_type: "out",
-      quantity: item.quantity,
-      reference_type: "purchase_deleted",
-      reference_id: id,
-    })
-    if (movementError) throw movementError
-  }
-
-  if (purchase.due_amount > 0) {
-    const { data: supplier, error: supplierFetchError } = await supabase
-      .from("suppliers")
-      .select("current_due")
-      .eq("id", purchase.supplier_id)
-      .single()
-    if (supplierFetchError) throw supplierFetchError
-
-    const { error: supplierUpdateError } = await supabase
-      .from("suppliers")
-      .update({ current_due: Math.max(supplier.current_due - purchase.due_amount, 0) })
-      .eq("id", purchase.supplier_id)
-    if (supplierUpdateError) throw supplierUpdateError
-  }
-
-  const { error: deleteError } = await supabase.from("purchases").delete().eq("id", id)
-  if (deleteError) throw deleteError
-
-  await logActivity({ action: "delete", table_name: "purchases", record_id: id, old_data: purchase })
+export async function deletePurchaseReturn(id: string): Promise<void> {
+  await runDeleteFunction("fn_delete_purchase_return", id)
 }
 
 export async function fetchPurchaseItems(purchaseId: string) {

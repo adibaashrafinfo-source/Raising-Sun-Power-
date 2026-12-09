@@ -22,7 +22,7 @@ import {
   useSuppliers,
   useUpsertSupplier,
 } from "@/hooks/use-admin"
-import { formatBDT } from "@/lib/utils"
+import { formatBDT, getErrorMessage } from "@/lib/utils"
 import type { Supplier } from "@/types/database"
 
 export default function AdminSuppliersPage() {
@@ -42,12 +42,17 @@ export default function AdminSuppliersPage() {
   }
 
   const handleDelete = async (s: Supplier) => {
-    if (!confirm(`Delete supplier "${s.name}"? This can't be undone.`)) return
+    if (
+      !confirm(
+        `Delete supplier "${s.name}"?\n\nThis also deletes ALL of its purchases, returns and payments. Stock they added is taken back out. It can't be undone.\n\n(To keep the history, edit the supplier and untick Active instead.)`,
+      )
+    )
+      return
     try {
       await deleteSupplier.mutateAsync(s.id)
       toast.success("Supplier deleted")
-    } catch {
-      toast.error("Couldn't delete — this supplier may have purchase history")
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Couldn't delete this supplier"))
     }
   }
 
@@ -158,6 +163,7 @@ function SupplierDialog({
       toast.error("Enter a supplier name")
       return
     }
+    const newOpening = Number(openingBalance) || 0
     setSubmitting(true)
     try {
       await upsertSupplier.mutateAsync({
@@ -167,14 +173,15 @@ function SupplierDialog({
         email: email || null,
         address: address || null,
         payment_terms: paymentTerms || null,
-        opening_balance: Number(openingBalance) || 0,
-        current_due: supplier?.current_due ?? (Number(openingBalance) || 0),
+        opening_balance: newOpening,
+        // The opening balance is part of what is owed: changing it moves the current due by the same amount.
+        current_due: supplier ? Math.max((supplier.current_due ?? 0) + (newOpening - (supplier.opening_balance ?? 0)), 0) : newOpening,
         is_active: isActive,
       })
       toast.success(supplier ? "Supplier updated" : "Supplier created")
       onOpenChange(false)
-    } catch {
-      toast.error("Couldn't save this supplier")
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Couldn't save this supplier"))
     } finally {
       setSubmitting(false)
     }
@@ -217,8 +224,12 @@ function SupplierDialog({
                 step="0.01"
                 value={openingBalance}
                 onChange={(e) => setOpeningBalance(e.target.value)}
-                disabled={!!supplier}
               />
+              {supplier && (
+                <p className="mt-1 text-[11px] text-muted">
+                  Changing this also changes the current due by the same amount.
+                </p>
+              )}
             </div>
           </div>
           <label className="flex items-center gap-2 text-sm font-semibold text-text">
@@ -246,6 +257,13 @@ function SupplierDetailDialog({ supplier, onClose }: { supplier: Supplier; onClo
         <DialogHeader>
           <DialogTitle>{supplier.name}</DialogTitle>
         </DialogHeader>
+        <div className="mb-3 grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+          <div><span className="text-muted">Phone: </span>{supplier.phone ?? "—"}</div>
+          <div><span className="text-muted">Email: </span>{supplier.email ?? "—"}</div>
+          <div className="sm:col-span-2"><span className="text-muted">Address: </span>{supplier.address ?? "—"}</div>
+          <div><span className="text-muted">Payment terms: </span>{supplier.payment_terms ?? "—"}</div>
+          <div><span className="text-muted">Opening balance: </span>{formatBDT(supplier.opening_balance ?? 0)}</div>
+        </div>
         <div className="mb-2 flex items-center gap-2 text-sm">
           <span className="text-muted">Current due:</span>
           <span className={supplier.current_due > 0 ? "font-bold text-red-500" : "font-bold text-text"}>

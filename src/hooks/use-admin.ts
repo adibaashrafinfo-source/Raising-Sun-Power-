@@ -18,6 +18,7 @@ import {
   deleteOrder,
   deleteProduct,
   deletePurchase,
+  deletePurchaseReturn,
   deleteSupplier,
   fetchAdminInvoices,
   fetchAllBrands,
@@ -325,7 +326,13 @@ export function useDeleteSupplier() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: deleteSupplier,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin-suppliers"] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-suppliers"] })
+      queryClient.invalidateQueries({ queryKey: ["admin-purchases"] })
+      queryClient.invalidateQueries({ queryKey: ["admin-purchase-returns"] })
+      queryClient.invalidateQueries({ queryKey: ["admin-product-stock"] })
+      queryClient.invalidateQueries({ queryKey: ["admin-product-stock-totals"] })
+    },
   })
 }
 
@@ -400,6 +407,18 @@ export function useRecordSupplierPayment() {
 // ---------- Purchase Returns ----------
 export function usePurchaseReturns() {
   return useQuery({ queryKey: ["admin-purchase-returns"], queryFn: fetchPurchaseReturns })
+}
+
+export function useDeletePurchaseReturn() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: deletePurchaseReturn,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-purchase-returns"] })
+      queryClient.invalidateQueries({ queryKey: ["admin-product-stock"] })
+      queryClient.invalidateQueries({ queryKey: ["admin-product-stock-totals"] })
+    },
+  })
 }
 
 export function useCreatePurchaseReturn() {
