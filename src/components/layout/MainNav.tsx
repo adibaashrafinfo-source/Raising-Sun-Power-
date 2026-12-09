@@ -26,8 +26,18 @@ export type NavItem = {
 /** Room kept free for the "More" button once anything has to move into it. */
 const MORE_RESERVE = 40
 
-const ITEM_CLASS =
-  "relative inline-flex items-center gap-0.5 whitespace-nowrap rounded-lg px-1.5 py-2 text-[12px] font-bold uppercase tracking-[0.02em] text-text no-underline transition-colors hover:text-orange-500 xl:gap-1 xl:px-2.5 xl:text-[13.5px]"
+const ITEM_BASE =
+  "relative inline-flex items-center whitespace-nowrap rounded-lg py-2 font-bold uppercase text-text no-underline transition-colors hover:text-orange-500"
+/**
+ * How tightly the labels are set. The bar starts roomy and steps down to tighter spacing and a smaller
+ * size before it ever moves a menu into "More", so every menu stays on the one line.
+ */
+const DENSITY_CLASS = [
+  "gap-0.5 px-1.5 text-[12px] tracking-[0.02em] xl:gap-1 xl:px-2.5 xl:text-[13.5px]",
+  "gap-0.5 px-1.5 text-[12px] tracking-[0.01em]",
+  "gap-0.5 px-1 text-[11px] tracking-normal",
+  "gap-0 px-0.5 text-[10.5px] tracking-normal",
+]
 
 /** The "More" overflow panel sits in the portal root, outside the header's
  *  forced-light scope, so it needs its own light styling to match the bar
@@ -59,13 +69,22 @@ export function MainNav({
   // one is taken out of the flow but keeps its width), so each pass can measure all of them.
   const [hiddenKeys, setHiddenKeys] = useState<string[]>([])
   const [pass, setPass] = useState(0)
+  const [density, setDensity] = useState(0)
 
   useEffect(() => {
     const row = rowRef.current
     if (!row) return
-    const observer = new ResizeObserver(() => setPass((p) => p + 1))
+    const observer = new ResizeObserver(() => {
+      setDensity(0) // re-measure from the roomiest setting whenever the width changes
+      setPass((p) => p + 1)
+    })
     observer.observe(row)
     return () => observer.disconnect()
+  }, [items.length])
+
+  // A different set of menus (categories added in the admin) also starts from the roomy setting.
+  useEffect(() => {
+    setDensity(0)
   }, [items.length])
 
   useLayoutEffect(() => {
@@ -82,6 +101,12 @@ export function MainNav({
     const width = (key: string) => (els.get(key)?.offsetWidth ?? 0) + gap
     const all = items.reduce((sum, item) => sum + width(item.key), 0)
 
+    // Too wide: tighten the labels one step and measure again, before giving anything up.
+    if (all > total && density < DENSITY_CLASS.length - 1) {
+      setDensity(density + 1)
+      return
+    }
+
     const hidden: string[] = []
     if (all > total) {
       // Pinned items (Calculator, Services…) never go into "More": the items that give way are
@@ -94,7 +119,7 @@ export function MainNav({
       }
     }
     setHiddenKeys((prev) => (prev.length === hidden.length && prev.every((k, i) => k === hidden[i]) ? prev : hidden))
-  }, [items, pass])
+  }, [items, pass, density])
 
   const overflow = items.filter((item) => hiddenKeys.includes(item.key))
 
@@ -113,7 +138,7 @@ export function MainNav({
             onMouseEnter={item.panel ? (e) => onOpen(item.key, e.currentTarget) : undefined}
             onMouseLeave={item.panel ? onClose : undefined}
           >
-            <Link to={item.to} className={cn(ITEM_CLASS, isOpen && "text-orange-500")}>
+            <Link to={item.to} className={cn(ITEM_BASE, DENSITY_CLASS[density], isOpen && "text-orange-500")}>
               {item.label}
               {item.panel && (
                 <ChevronDown className={cn("size-3 transition-transform duration-200", isOpen && "rotate-180")} />
@@ -129,7 +154,7 @@ export function MainNav({
       })}
       {overflow.length > 0 && (
         <DropdownMenu>
-          <DropdownMenuTrigger aria-label="More menu items" className={`${ITEM_CLASS} shrink-0 outline-none`}>
+          <DropdownMenuTrigger aria-label="More menu items" className={`${ITEM_BASE} ${DENSITY_CLASS[density]} shrink-0 outline-none`}>
             <MoreHorizontal className="size-[18px]" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className={MORE_PANEL_CLASS}>

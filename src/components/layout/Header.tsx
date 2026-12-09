@@ -292,10 +292,10 @@ export function Header() {
             to="/solar-calculator"
             aria-label="Solar Calculator"
             title="Solar Calculator"
-            className={`${iconButton} !bg-[#EF6D02] !text-white no-underline hover:brightness-110 min-[1500px]:h-9 min-[1500px]:w-auto min-[1500px]:gap-1.5 min-[1500px]:px-3.5`}
+            className={`${iconButton} !bg-[#EF6D02] !text-white no-underline hover:brightness-110 min-[1700px]:h-9 min-[1700px]:w-auto min-[1700px]:gap-1.5 min-[1700px]:px-3.5`}
           >
             <Calculator className="size-[20px] text-white" />
-            <span className="hidden whitespace-nowrap text-[13px] font-bold text-white min-[1500px]:inline">Solar Calculator</span>
+            <span className="hidden whitespace-nowrap text-[13px] font-bold text-white min-[1700px]:inline">Solar Calculator</span>
           </Link>
           <button onClick={toggleTheme} aria-label="Toggle theme" className={iconButton}>
             {theme === "dark" ? (
