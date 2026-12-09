@@ -85,7 +85,7 @@ function SettingsForm({ settings }: { settings: CalculatorSettings | null }) {
     avg_sun_hours: String(settings?.avg_sun_hours ?? DEFAULT_CALCULATOR_CONFIG.avgSunHours),
     panel_unit_wp: String(settings?.panel_unit_wp ?? DEFAULT_CALCULATOR_CONFIG.panelUnitWp),
     inverter_headroom: String(settings?.inverter_headroom ?? DEFAULT_CALCULATOR_CONFIG.inverterHeadroom),
-    inverter_sizes_va: (settings?.inverter_sizes_va ?? DEFAULT_CALCULATOR_CONFIG.inverterSizesVa).join(
+    inverter_sizes_va: (settings?.inverter_sizes_va ?? DEFAULT_CALCULATOR_CONFIG.inverterSizesW).join(
       ", ",
     ),
   }))
@@ -162,7 +162,7 @@ function SettingsForm({ settings }: { settings: CalculatorSettings | null }) {
           onChange={(v) => set("inverter_headroom", v)}
         />
         <div className="sm:col-span-2 lg:col-span-3">
-          <Label className="mb-1.5 block">Inverter sizes sold (VA, comma separated)</Label>
+          <Label className="mb-1.5 block">Inverter sizes sold (watts, comma separated)</Label>
           <Input
             value={form.inverter_sizes_va}
             onChange={(e) => set("inverter_sizes_va", e.target.value)}

@@ -5,7 +5,8 @@
  * a deploy.
  */
 export type SolarCalculatorConfig = {
-  inverterSizesVa: number[]
+  /** Inverter sizes sold, in watts. (The database column is still called inverter_sizes_va.) */
+  inverterSizesW: number[]
   batteryVoltage: number
   depthOfDischarge: number
   inverterEfficiency: number
@@ -15,13 +16,13 @@ export type SolarCalculatorConfig = {
 }
 
 export const DEFAULT_CALCULATOR_CONFIG: SolarCalculatorConfig = {
-  inverterSizesVa: [400, 600, 800, 1000, 1500, 2000, 2600],
+  inverterSizesW: [500, 1000, 1500, 2000, 3000, 4000, 5000, 6000, 8000, 10000, 12000, 15000, 20000],
   batteryVoltage: 12,
   depthOfDischarge: 0.5,
   inverterEfficiency: 0.85,
   avgSunHours: 4.5,
   panelUnitWp: 55,
-  inverterHeadroom: 1.275,
+  inverterHeadroom: 1.3,
 }
 
 export type ApplianceInput = {
@@ -43,7 +44,8 @@ export type SolarCalculatorResult = {
   totalLoadWatt: number
   backupHours: number
   dailyUsageHours: number
-  inverterVA: number
+  /** Recommended inverter, in watts. */
+  inverterW: number
   batteryAh: number
   solarWp: number
   panelCount: number
@@ -74,9 +76,9 @@ export function calculateSolarSystem(
   const dailyUsageHours = input.dailyUsageHours ?? backupHours
   const batteryType = input.batteryType ?? "notsure"
 
-  const inverterVA = roundToNearestInverterSize(
+  const inverterW = roundToNearestInverterSize(
     Math.ceil(totalLoadWatt * config.inverterHeadroom),
-    config.inverterSizesVa,
+    config.inverterSizesW,
   )
 
   const batteryAhRaw =
@@ -93,7 +95,7 @@ export function calculateSolarSystem(
     totalLoadWatt,
     backupHours,
     dailyUsageHours,
-    inverterVA,
+    inverterW,
     batteryAh,
     solarWp,
     panelCount,
@@ -121,9 +123,9 @@ export function configFromSettings(
 ): SolarCalculatorConfig {
   if (!row) return DEFAULT_CALCULATOR_CONFIG
   return {
-    inverterSizesVa: row.inverter_sizes_va?.length
+    inverterSizesW: row.inverter_sizes_va?.length
       ? row.inverter_sizes_va
-      : DEFAULT_CALCULATOR_CONFIG.inverterSizesVa,
+      : DEFAULT_CALCULATOR_CONFIG.inverterSizesW,
     batteryVoltage: Number(row.battery_voltage) || DEFAULT_CALCULATOR_CONFIG.batteryVoltage,
     depthOfDischarge: Number(row.depth_of_discharge) || DEFAULT_CALCULATOR_CONFIG.depthOfDischarge,
     inverterEfficiency: Number(row.inverter_efficiency) || DEFAULT_CALCULATOR_CONFIG.inverterEfficiency,

@@ -215,7 +215,7 @@ export function Header() {
           : undefined,
       },
     ]
-    items.unshift({ key: "home", label: "Home", to: "/" })
+    items.unshift({ key: "home", label: "Home", to: "/", pinned: true })
     if (menuGroups.length === 0) {
       items.push({ key: "products", label: "Products", to: "/products" })
     }
@@ -236,8 +236,8 @@ export function Header() {
       })
     }
     items.push(
-      { key: "calculator", label: "ROI Calculator", to: "/solar-roi-calculator", badge: "FREE", panel: CALCULATOR_PANEL },
-      { key: "services", label: "Services", to: "/get-quotation", badge: "NEW", panel: SERVICES_PANEL },
+      { key: "calculator", label: "ROI Calculator", to: "/solar-roi-calculator", badge: "FREE", panel: CALCULATOR_PANEL, pinned: true },
+      { key: "services", label: "Services", to: "/get-quotation", badge: "NEW", panel: SERVICES_PANEL, pinned: true },
     )
     return items
   }, [menuGroups, packageCategories])
@@ -292,10 +292,10 @@ export function Header() {
             to="/solar-calculator"
             aria-label="Solar Calculator"
             title="Solar Calculator"
-            className={`${iconButton} !bg-[#EF6D02] !text-white no-underline hover:brightness-110 xl:h-9 xl:w-auto xl:gap-1.5 xl:px-3.5`}
+            className={`${iconButton} !bg-[#EF6D02] !text-white no-underline hover:brightness-110 min-[1500px]:h-9 min-[1500px]:w-auto min-[1500px]:gap-1.5 min-[1500px]:px-3.5`}
           >
             <Calculator className="size-[20px] text-white" />
-            <span className="hidden whitespace-nowrap text-[13px] font-bold text-white xl:inline">Solar Calculator</span>
+            <span className="hidden whitespace-nowrap text-[13px] font-bold text-white min-[1500px]:inline">Solar Calculator</span>
           </Link>
           <button onClick={toggleTheme} aria-label="Toggle theme" className={iconButton}>
             {theme === "dark" ? (

@@ -9,7 +9,7 @@ import { courierStatusMeta } from "@/lib/courier-status"
 import { formatBDT, getErrorMessage } from "@/lib/utils"
 import { COURIER_STATUSES } from "@/types/database"
 
-const PROVIDER_LABELS: Record<string, string> = { steadfast: "Steadfast" }
+const PROVIDER_LABELS: Record<string, string> = { steadfast: "Steadfast", pathao: "Pathao" }
 
 const formatWhen = (value: string | null | undefined) =>
   value ? new Date(value).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "—"

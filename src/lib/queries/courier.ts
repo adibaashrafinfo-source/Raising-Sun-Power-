@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase"
+import { refreshPathaoStatus, sendOrderToPathao, syncPathaoStatuses } from "@/lib/queries/pathao"
 import type { CourierSettings, Order } from "@/types/database"
 
 /** Every courier call goes through an edge function, so the keys stay server-side. */
@@ -62,6 +63,10 @@ export function testCourierConnection(params?: { apiKey?: string; secretKey?: st
 }
 
 export type SendToCourierInput = {
+  /** Which courier books it. Defaults to Steadfast. */
+  provider?: "steadfast" | "pathao"
+  /** Parcel weight in kg (Pathao only, 0.5–10). */
+  weight?: number
   orderId: string
   recipientName?: string
   recipientPhone?: string
@@ -70,6 +75,16 @@ export type SendToCourierInput = {
 }
 
 export function sendOrderToCourier(input: SendToCourierInput) {
+  if (input.provider === "pathao") {
+    return sendOrderToPathao({
+      orderId: input.orderId,
+      recipientName: input.recipientName,
+      recipientPhone: input.recipientPhone,
+      recipientAddress: input.recipientAddress,
+      codAmount: input.codAmount,
+      weight: input.weight,
+    })
+  }
   return invokeCourier<{
     consignment_id: string
     tracking_code: string | null
@@ -84,17 +99,25 @@ export function sendOrderToCourier(input: SendToCourierInput) {
   })
 }
 
-export function refreshCourierStatus(orderId: string) {
+export function refreshCourierStatus(orderId: string, provider?: string | null) {
+  if (provider === "pathao") return refreshPathaoStatus(orderId)
   return invokeCourier<{ courier_status: string; courier_status_updated_at: string }>(
     "check-steadfast-status",
     { order_id: orderId },
   )
 }
 
-export function syncAllCourierStatuses() {
-  return invokeCourier<{ checked: number; updated: number; failed: number }>(
+export async function syncAllCourierStatuses() {
+  const steadfast = await invokeCourier<{ checked: number; updated: number; failed: number }>(
     "sync-all-courier-statuses",
   )
+  // Pathao is optional: if it isn't set up (or the service isn't deployed) that must not fail Steadfast's refresh.
+  const pathao = await syncPathaoStatuses().catch(() => ({ checked: 0, updated: 0, failed: 0 }))
+  return {
+    checked: steadfast.checked + pathao.checked,
+    updated: steadfast.updated + pathao.updated,
+    failed: steadfast.failed + pathao.failed,
+  }
 }
 
 /** Every order that has been handed to a courier, newest first. */
