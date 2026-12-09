@@ -561,7 +561,7 @@ function sampleQuote(){
 var SHEET_CSS='.sheet{--s-ink:#0f172a;--s-mut:#475569;--s-line:#e2e8f0;--s-blue:#0284c7;--s-or:#d97706;--s-green:#16a34a;--s-tint:#f8fafc;position:relative;width:794px;min-height:1076px;box-sizing:border-box;padding:34px 40px 20px;background:#fff;color:var(--s-ink);font:13px/1.5 Figtree,"Hind Siliguri","Segoe UI",Arial,sans-serif;display:flex;flex-direction:column}'
 +'.sheet *{box-sizing:border-box}'
 +'.sh-head{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;padding-bottom:14px;border-bottom:3px solid var(--s-blue)}'
-+'.sh-logo{display:flex;align-items:center}.sh-logo{flex-direction:column;align-items:flex-start}.sh-logo .wmk{display:block;height:92px;width:auto;max-width:290px;object-fit:contain}.sh-logo .tag{margin-top:5px;max-width:290px;font-size:10.5px;font-weight:700;line-height:1.3;letter-spacing:.01em;color:var(--s-blue)}'
++'.sh-logo{display:flex;align-items:center}.sh-logo{flex-direction:column;align-items:flex-start}.sh-logo .wmk{display:block;height:112px;width:auto;max-width:330px;object-fit:contain}.sh-logo .tag{margin-top:6px;white-space:nowrap;font-size:9.6px;font-weight:700;line-height:1.2;letter-spacing:.01em;color:#ef6d02}'
 +'.sh-right{display:flex;gap:12px;align-items:flex-start}.sh-contact{text-align:right;font-size:12px;line-height:1.55;color:var(--s-ink)}.sh-contact b{font-weight:700}'
 +'.sh-qr{flex:none;text-align:center}.sh-qr img{display:block;width:76px;height:76px;border:1px solid var(--s-line)}.sh-qr small{display:block;font-size:7.5px;line-height:1.2;color:var(--s-mut);margin-top:2px}'
 +'.sh-title{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:16px 0 14px;padding:14px 18px;background:var(--s-tint);border:1px solid var(--s-line);border-left:5px solid var(--s-blue);border-radius:4px}'
@@ -643,6 +643,29 @@ function footHTML(d,t,st,isQ){
 /* The logo on every document is the one uploaded in the admin CMS (falls back to the built-in one only if none is set). */
 var brandLogo={url:'',data:'',w:0,h:0};
 function logoSrc(){return brandLogo.data||LOGO2}
+function trimLogo(dataUrl){
+  return new Promise(function(res){
+    var im=new Image();
+    im.onload=function(){
+      var w=im.naturalWidth,h=im.naturalHeight,out={data:dataUrl,w:w,h:h};
+      try{
+        var c=document.createElement('canvas');c.width=w;c.height=h;var x=c.getContext('2d');x.drawImage(im,0,0);
+        var px=x.getImageData(0,0,w,h).data,x0=w,y0=h,x1=-1,y1=-1;
+        for(var yy=0;yy<h;yy++)for(var xx=0;xx<w;xx++){var k=(yy*w+xx)*4;
+          if(px[k+3]>16&&!(px[k]>244&&px[k+1]>244&&px[k+2]>244)){if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(yy<y0)y0=yy;if(yy>y1)y1=yy}}
+        if(x1>x0&&y1>y0){
+          var pad=2;x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(w-1,x1+pad);y1=Math.min(h-1,y1+pad);
+          var cw=x1-x0+1,ch=y1-y0+1,c2=document.createElement('canvas');c2.width=cw;c2.height=ch;
+          var x2=c2.getContext('2d');x2.fillStyle='#fff';x2.fillRect(0,0,cw,ch);x2.drawImage(im,x0,y0,cw,ch,0,0,cw,ch);
+          out={data:c2.toDataURL('image/png'),w:cw,h:ch};
+        }
+      }catch(e){}
+      res(out);
+    };
+    im.onerror=function(){res({data:dataUrl,w:0,h:0})};
+    im.src=dataUrl;
+  });
+}
 async function loadBrandLogo(){
   var br=null;try{br=window.parent.__rspBilling}catch(e){}
   var u=br&&br.getLogoUrl?br.getLogoUrl():'';
@@ -651,8 +674,8 @@ async function loadBrandLogo(){
     var r=await fetch(u,{cache:'no-cache'});if(!r.ok)throw new Error('logo');
     var b=await r.blob();
     var d=await new Promise(function(res,rej){var f=new FileReader();f.onload=function(){res(f.result)};f.onerror=rej;f.readAsDataURL(b)});
-    var dim=await new Promise(function(res){var im=new Image();im.onload=function(){res([im.naturalWidth,im.naturalHeight])};im.onerror=function(){res([0,0])};im.src=d});
-    brandLogo={url:u,data:d,w:dim[0],h:dim[1]};
+    var t=await trimLogo(d);   /* cut the empty margin so the artwork itself sits at the top-left and reads bigger */
+    brandLogo={url:u,data:t.data,w:t.w,h:t.h};
   }catch(e){brandLogo={url:u,data:u,w:0,h:0}}
   if(view.name==='edit')updateEdit();
 }
