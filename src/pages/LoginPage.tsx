@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useSeo } from "@/hooks/use-seo"
-import { adminLandingPath } from "@/lib/admin-access"
+import { adminLandingPath, isAdminRole } from "@/lib/admin-access"
 import { useAuth } from "@/lib/auth-provider"
 import { signIn } from "@/lib/queries/auth"
 import { type LoginFormValues, loginSchema } from "@/lib/schemas/auth"
@@ -29,7 +29,11 @@ export default function LoginPage() {
   // never dropped on the customer dashboard because the role arrived late.
   useEffect(() => {
     if (!signedIn || isLoading || !session) return
-    navigate(from ?? adminLandingPath(profile?.role), { replace: true })
+    // The phone's bottom bar links to /account, so a signed-out admin arrives here "from" the
+    // customer dashboard. That is not where staff want to go: the panel wins over it.
+    const cameFromAccount = from === "/account" || from?.startsWith("/account/")
+    const target = from && !(cameFromAccount && isAdminRole(profile?.role)) ? from : adminLandingPath(profile?.role)
+    navigate(target, { replace: true })
   }, [signedIn, isLoading, session, profile, from, navigate])
 
   const {

@@ -1,9 +1,11 @@
 import { useState } from "react"
-import { ChevronDown, X } from "lucide-react"
+import { ChevronDown, LogIn, ShieldCheck, User, X } from "lucide-react"
 import { Link } from "react-router-dom"
 
 import { MenuBadge } from "@/components/layout/MegaMenu"
 import { SearchSuggest } from "@/components/search/SearchSuggest"
+import { adminLandingPath, isAdminRole } from "@/lib/admin-access"
+import { useAuth } from "@/lib/auth-provider"
 import { useMenuGroups } from "@/lib/category-tree"
 import { useCartStore } from "@/store/cart-store"
 
@@ -25,6 +27,7 @@ export function MobileMenu() {
   const isOpen = useCartStore((s) => s.isMobileMenuOpen)
   const close = useCartStore((s) => s.closeMobileMenu)
   const groups = useMenuGroups()
+  const { session, profile } = useAuth()
   const [openGroup, setOpenGroup] = useState<string | null>(null)
 
   if (!isOpen) return null
@@ -45,6 +48,25 @@ export function MobileMenu() {
         </div>
         <div className="mb-4">
           <SearchSuggest variant="plain" onNavigate={close} />
+        </div>
+        <div className="mb-3 flex gap-2">
+          {isAdminRole(profile?.role) && (
+            <Link
+              to={adminLandingPath(profile?.role)}
+              onClick={close}
+              className="flex flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#EF6D02] px-3 py-2.5 text-sm font-bold text-white no-underline"
+            >
+              <ShieldCheck className="size-4" /> Admin Panel
+            </Link>
+          )}
+          <Link
+            to={session ? "/account" : "/login"}
+            onClick={close}
+            className="flex flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-sm font-bold text-text no-underline"
+          >
+            {session ? <User className="size-4" /> : <LogIn className="size-4" />}
+            {session ? "Account" : "Login"}
+          </Link>
         </div>
         <div className="flex-1 overflow-y-auto">
           {/* Same category tree as the desktop mega menus, as accordions. */}
