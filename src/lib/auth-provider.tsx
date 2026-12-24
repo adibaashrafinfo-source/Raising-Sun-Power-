@@ -27,14 +27,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const loadedUserId = useRef<string | null>(null)
 
   const loadProfile = async (userId: string) => {
-    try {
-      const p = await fetchProfile(userId)
-      setProfile(p)
-      loadedUserId.current = p ? userId : null
-    } catch {
-      setProfile(null)
-      loadedUserId.current = null
+    // Without a profile there is no role, and an admin is treated as a customer. A weak mobile
+    // connection can drop a single request, so try a few times before settling for that.
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const p = await fetchProfile(userId)
+        setProfile(p)
+        loadedUserId.current = p ? userId : null
+        return
+      } catch {
+        if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, attempt * 700))
+      }
     }
+    setProfile(null)
+    loadedUserId.current = null
   }
 
   useEffect(() => {

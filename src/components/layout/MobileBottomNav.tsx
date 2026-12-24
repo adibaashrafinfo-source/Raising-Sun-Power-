@@ -1,13 +1,17 @@
 import { useState } from "react"
-import { Home, LayoutGrid, Search, ShoppingCart, User } from "lucide-react"
+import { Home, LayoutGrid, Search, ShieldCheck, ShoppingCart, User } from "lucide-react"
 import { Link, useLocation } from "react-router-dom"
 
 import { MobileCategorySheet } from "@/components/layout/MobileCategorySheet"
+import { adminLandingPath, isAdminRole } from "@/lib/admin-access"
+import { useAuth } from "@/lib/auth-provider"
 import { cn } from "@/lib/utils"
 import { useCartStore } from "@/store/cart-store"
 
 export function MobileBottomNav() {
   const location = useLocation()
+  const { profile } = useAuth()
+  const isStaff = isAdminRole(profile?.role)
   const [categoriesOpen, setCategoriesOpen] = useState(false)
   const openMobileMenu = useCartStore((s) => s.openMobileMenu)
   const openCart = useCartStore((s) => s.openCart)
@@ -50,10 +54,17 @@ export function MobileBottomNav() {
           </span>
           Cart
         </button>
-        <Link to="/account" className={tabClass(location.pathname.startsWith("/account"))}>
-          <User className="size-[21px]" />
-          Account
-        </Link>
+        {isStaff ? (
+          <Link to={adminLandingPath(profile?.role)} className={tabClass(false)}>
+            <ShieldCheck className="size-[21px]" />
+            Admin
+          </Link>
+        ) : (
+          <Link to="/account" className={tabClass(location.pathname.startsWith("/account"))}>
+            <User className="size-[21px]" />
+            Account
+          </Link>
+        )}
       </nav>
     </>
   )
