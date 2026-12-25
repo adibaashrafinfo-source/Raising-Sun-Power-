@@ -55,7 +55,9 @@ export function Footer() {
   const description =
     cms?.footer_description ||
     "Genuine solar & electrical products with engineered reliability — powering homes and businesses across Bangladesh with clean, renewable energy."
-  const designedBy = cms?.footer_designed_by || "Abrar IT"
+  const designedBy = cms?.footer_designed_by || "AbrarIT"
+  // The credit text is editable in the CMS; only Abrar IT's own name links to its site.
+  const isAbrarIt = /^abrar\s*it$/i.test(designedBy.trim())
   const showrooms = officesFrom(cms)
 
   const socialLinks = [
@@ -174,7 +176,19 @@ export function Footer() {
           </span>
           {designedBy && (
             <span className="text-[12.5px] text-[var(--footer-muted)]">
-              Designed by <b className="text-orange-500">{designedBy}</b>
+              Design by:{" "}
+              {isAbrarIt ? (
+                <a
+                  href="https://abrarit.com/"
+                  target="_blank"
+                  rel="noopener"
+                  className="font-bold text-orange-500 no-underline hover:underline"
+                >
+                  AbrarIT
+                </a>
+              ) : (
+                <b className="text-orange-500">{designedBy}</b>
+              )}
             </span>
           )}
         </div>
