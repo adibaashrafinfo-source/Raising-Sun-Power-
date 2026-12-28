@@ -134,6 +134,7 @@ textarea.in{resize:vertical;min-height:70px}
 .sumbox{margin-left:auto;width:min(340px,100%);display:flex;flex-direction:column;gap:6px;margin-top:10px}
 .sumbox div{display:flex;justify-content:space-between;gap:12px}
 .sumbox .due{font-family:var(--font-display);font-size:19px;font-weight:800;border-top:2px solid var(--ink);padding-top:8px;margin-top:4px}
+.btn.inv{background:#ef6d02;border-color:#ef6d02;color:#fff}.btn.inv:hover{filter:brightness(1.08)}
 .bar{position:sticky;bottom:calc(env(safe-area-inset-bottom,0px) + 0px);display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 0;background:var(--bg);z-index:5}
 .hint{color:var(--muted);font-size:12.5px}
 .recov{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-color:var(--warn);background:var(--surface-2)}
@@ -384,7 +385,7 @@ function cfg(){var c=Object.assign({},DEFAULTS,S.settings||{});if(OLD_TQ.indexOf
 function lsSave(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
 function lsLoad(){try{var j=JSON.parse(localStorage.getItem(LS)||'null');if(j){S.invoices=j.invoices||[];S.customers=j.customers||[];S.products=j.products||[];S.expenses=j.expenses||[];S.activities=j.activities||[];S.settings=j.settings||null;S.seeded=!!j.seeded}}catch(e){}}
 function enqueue(path,fn){
-  queue[path]=(queue[path]||Promise.resolve()).then(fn).catch(function(e){toast('Could not save: '+((e&&e.message)||'try again'),true)});
+  queue[path]=(queue[path]||Promise.resolve()).then(fn).catch(function(e){toast('Could not save: '+((e&&e.message)||'try again'),true);return false});
   return queue[path];
 }
 function upsert(col,obj){var a=S[col],i=a.findIndex(function(x){return x.id===obj.id});if(i<0)a.push(obj);else a[i]=obj}
@@ -755,11 +756,13 @@ async function makePdf(d){
     var canvas=await window.html2canvas(sh0,{scale:sc,backgroundColor:'#ffffff',useCORS:true});
     var sheet=host.querySelector('.sheet'),sr=sheet.getBoundingClientRect(),kf=canvas.width/sr.width;
     /* blocks that must not be cut across two pages (a product row, the totals, the signatures...) */
-    var keeps=[].slice.call(sheet.querySelectorAll('.sh-items tbody tr,.keep,.sh-bottom,.sh-sign,.sh-pt tbody tr,.tl2 li,.sh-hl>div,.pbox')).map(function(el){var r=el.getBoundingClientRect();return [(r.top-sr.top)*kf,(r.bottom-sr.top)*kf]});
+    var keeps=[].slice.call(sheet.querySelectorAll('.sh-items tbody tr,.keep,.sh-bottom,.sh-sign,.sh-pt tbody tr,.tl2 li,.sh-hl>div,.pbox,.sh-foot')).map(function(el){var r=el.getBoundingClientRect();return [(r.top-sr.top)*kf,(r.bottom-sr.top)*kf]});
     var M=25.4,pw=210,ph=297,cw=pw-2*M,chh=ph-2*M,ppm=canvas.width/cw,pageH=Math.floor(chh*ppm);
     var pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),y=0,first=true;
     while(y<canvas.height-1){
-      var end=Math.min(y+pageH,canvas.height);
+      var end=Math.min(y+pageH,canvas.height),fk=1,rest=canvas.height-y;
+      /* what is left is only a few lines too long for this page: shrink it slightly so they do not sit alone on another one */
+      if(rest>pageH&&rest<=pageH*1.1){end=canvas.height;fk=pageH/rest}
       if(end<canvas.height){
         /* fill the page to the bottom margin; if a block straddles it, that block starts the next page */
         for(var pass=0;pass<8;pass++){
@@ -773,7 +776,7 @@ async function makePdf(d){
       var cx=c.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,c.width,h);
       cx.drawImage(canvas,0,y,canvas.width,h,0,0,canvas.width,h);
       if(!first)pdf.addPage();
-      pdf.addImage(c.toDataURL('image/jpeg',0.98),'JPEG',M,M,cw,h/ppm);
+      pdf.addImage(c.toDataURL('image/jpeg',0.98),'JPEG',M+cw*(1-fk)/2,M,cw*fk,h/ppm*fk);
       first=false;y=end;
     }
     var np=pdf.getNumberOfPages(),lab=String(st.name+' - '+(d.type==='quotation'?'Quotation':'Invoice')+' '+d.number).replace(/[^\x20-\x7E]/g,'');
@@ -1038,11 +1041,11 @@ function dashHTML(){
    +followPanel()
    +'<div class="panel"><div class="ph"><h2>Recent documents</h2><div class="actions"><button class="btn sm" data-go="invoices">All invoices</button><button class="btn sm" data-go="quotes">All quotations</button></div></div>'+docTable(recent)+'</div>';
 }
-function docTable(list){
+function docTable(list,btns){
   if(!list.length)return '<p class="hint">Nothing matches.</p>';
-  return '<div class="scroll"><table class="tbl"><thead><tr><th>Number</th><th>Customer</th><th>Date</th><th class="r">Total</th><th class="r">Balance</th><th>Status</th></tr></thead><tbody>'
+  return '<div class="scroll"><table class="tbl"><thead><tr><th>Number</th><th>Customer</th><th>Date</th><th class="r">Total</th><th class="r">Balance</th><th>Status</th>'+(btns?'<th>Download</th>':'')+'</tr></thead><tbody>'
   +list.map(function(d){var t=totals(d),q=d.type==='quotation';
-    return '<tr class="click" data-open="'+d.id+'"><td class="nowrap"><b>'+esc(d.number)+'</b>'+(q?' <span class="tag">Quote</span>':'')+'</td><td>'+esc(d.customer.name)+'</td><td class="nowrap">'+fdate(d.date)+'</td><td class="r num nowrap">'+money(t.total)+'</td><td class="r num nowrap">'+(q?'—':money(t.due))+'</td><td>'+badge(d)+'</td></tr>'}).join('')+'</tbody></table></div>';
+    return '<tr class="click" data-open="'+d.id+'"><td class="nowrap"><b>'+esc(d.number)+'</b>'+(q?' <span class="tag">Quote</span>':'')+'</td><td>'+esc(d.customer.name)+'</td><td class="nowrap">'+fdate(d.date)+'</td><td class="r num nowrap">'+money(t.total)+'</td><td class="r num nowrap">'+(q?'—':money(t.due))+'</td><td>'+badge(d)+'</td>'+(btns?'<td class="nowrap"><button class="btn sm" data-act="row-pdf" data-id="'+d.id+'">Quotation</button> <button class="btn sm inv" data-act="row-inv" data-id="'+d.id+'">Invoice</button></td>':'')+'</tr>'}).join('')+'</tbody></table></div>';
 }
 
 /* ----- documents list (invoices and quotations are separate lists) ----- */
@@ -1058,7 +1061,7 @@ function docsHTML(type){
     :ch('status','all','Any status')+ch('status','unpaid','Unpaid')+ch('status','partial','Partial')+ch('status','overdue','Overdue')+ch('status','paid','Paid');
   var pre=esc(cfg().prefix)+'-'+(isQ?'QT':'INV')+'-';
   return '<div class="filters">'+chips+'</div><div class="filters"><input class="in search" id="q" type="search" placeholder="Search number, customer or phone" value="'+esc(flt.q)+'" aria-label="Search"></div>'
-   +'<div class="panel">'+(all.length?docTable(list):'<div class="empty"><h3>No '+(isQ?'quotations':'invoices')+' yet</h3><p>'+(isQ?'Quotations':'Invoices')+' are numbered automatically ('+pre+'year-0001) in their own sequence, separate from '+(isQ?'invoices':'quotations')+'.</p><div class="actions"><button class="btn primary" data-act="new" data-type="'+type+'">+ New '+(isQ?'quotation':'invoice')+'</button></div></div>')+'</div>';
+   +'<div class="panel">'+(all.length?docTable(list,isQ):'<div class="empty"><h3>No '+(isQ?'quotations':'invoices')+' yet</h3><p>'+(isQ?'Quotations':'Invoices')+' are numbered automatically ('+pre+'year-0001) in their own sequence, separate from '+(isQ?'invoices':'quotations')+'.</p><div class="actions"><button class="btn primary" data-act="new" data-type="'+type+'">+ New '+(isQ?'quotation':'invoice')+'</button></div></div>')+'</div>';
 }
 
 /* ----- editor ----- */
@@ -1135,8 +1138,9 @@ function editHTML(){
   +'<div class="panel"><div class="ph"><h2>Key value highlights (optional)</h2></div><label class="f">Up to 3 lines, written as Heading | short description<textarea class="in" rows="3" data-f="hl" placeholder="High Luminance SMD | 30W DC SMD LEDs designed for max coverage&#10;Heavy Structural Poles | 2.9mm thick galvanized steel poles&#10;Full Turnkey Delivery | Delivery, setup, testing and commissioning">'+esc(d.hl)+'</textarea></label></div>'
   +'<div class="panel"><div class="g2"><label class="f">Notes (printed on the document)<textarea class="in" data-f="notes" rows="3">'+esc(d.notes)+'</textarea></label>'
   +'<label class="f">Terms &amp; conditions'+(isQ?' (use {{ADV_PCT}}, {{ADV_AMT}}, {{BAL_PCT}}, {{BAL_AMT}} for the payment split)':'')+'<textarea class="in" data-f="terms" rows="6">'+esc(d.terms)+'</textarea></label></div></div>'
-  +'<div class="bar"><button class="btn primary" data-act="save">Save</button><button class="btn" data-act="pdf">Download PDF</button><button class="btn" data-act="xlsx">Download Excel</button><button class="btn" data-act="html">Download HTML</button>'
+  +'<div class="bar"><button class="btn primary" data-act="save">Save</button>'+(isQ?'<button class="btn" data-act="pdf">Download Quotation</button><button class="btn inv" data-act="auto-inv">Download Invoice</button>':'<button class="btn" data-act="pdf">Download PDF</button>')+'<button class="btn" data-act="xlsx">Download Excel</button><button class="btn" data-act="html">Download HTML</button>'
     +(isNew?'':'<button class="btn" data-act="dup">Duplicate</button><button class="btn danger" data-act="delete" id="delbtn">Delete</button>')
+  +(isQ&&quoteInvoiceOf(d.id)?'<button class="btn" data-act="open-inv">Open '+esc(quoteInvoiceOf(d.id).number)+'</button>':'')
   +'<span class="hint" id="dirtyflag"></span></div>'
   +'</div><div class="prevcol"><div class="sheetwrap" id="sw"><div class="sheetfit" id="sheetfit"></div></div></div></div>';
 }
@@ -1326,6 +1330,57 @@ function go(name){if(name==='finance')loadOverview();
   flt.status='all';flt.q='';flt.pcat='all';view={name:name};panel=null;sdraft=null;draft=null;dirty=false;armed=false;render();window.scrollTo(0,0)}
 function openDoc(d,isNew){draft=JSON.parse(JSON.stringify(d));if(!Array.isArray(draft.charges))draft.charges=[];draft.project=draft.project||{};dirty=!!isNew;armed=false;backArm=false;view={name:'edit'};panel=null;render();window.scrollTo(0,0)}
 
+/* ---------- the invoice made automatically from a quotation ----------
+   One quotation has one invoice (inv.quoteId). Its number, date and payments are its own; the customer,
+   items and prices come from the quotation. srcSum remembers what was copied, so a later change to the
+   quotation reaches the invoice, but never overwrites an invoice that was edited by hand. */
+function docSum(d){
+  var canon=function(v){
+    if(Array.isArray(v))return v.map(canon);
+    if(v&&typeof v==='object'){var o={};Object.keys(v).sort().forEach(function(k){if(k!=='id'&&v[k]!==undefined)o[k]=canon(v[k])});return o}
+    return v};
+  return String(crc32(new TextEncoder().encode(JSON.stringify(canon({
+    c:d.customer||{},p:d.project||{},i:d.items||[],h:d.charges||[],d:num(d.discount),l:d.discLabel||'',v:num(d.vatRate),
+    t:d.title||'',s:d.summary||'',g:d.hl||'',n:d.notes||'',m:d.terms||'',a:d.adv===undefined?'':d.adv})))));
+}
+function invoiceBody(q){
+  var st=cfg(),b=JSON.parse(JSON.stringify(q));
+  ['id','type','number','date','due','payments','createdAt','updatedAt','qstatus','sample','quoteId','srcSum','overview'].forEach(function(k){delete b[k]});
+  if(/quot|proposal/i.test(b.title||''))b.title='';                          /* a "Quotation" heading makes no sense on an invoice */
+  if((b.terms||'').trim()===(st.termsQuotation||'').trim())b.terms=st.termsInvoice;  /* standard terms: use the invoice ones; custom terms are kept */
+  return b;
+}
+function quoteInvoiceOf(id){return S.invoices.find(function(x){return x.type==='invoice'&&x.quoteId===id})}
+/* Creates (or brings up to date) and saves the invoice of a saved quotation. */
+async function autoInvoice(q){
+  var body=invoiceBody(q),sum=docSum(body),old=quoteInvoiceOf(q.id),inv=old?JSON.parse(JSON.stringify(old)):null,state='same';
+  if(!inv){
+    var t=today();
+    inv=Object.assign(body,{id:uid(),type:'invoice',number:nextNumber('invoice'),date:t,due:addDays(t,15),payments:[],createdAt:Date.now(),quoteId:q.id,srcSum:sum});state='new';
+  }else if(inv.srcSum!==sum){
+    if(docSum(inv)===inv.srcSum){Object.assign(inv,body,{srcSum:sum});state='updated'}else state='edited';
+  }
+  if((state==='new'||state==='updated')&&(await put('invoices',inv))===false)return null;
+  if(q.qstatus!=='accepted'){var a=JSON.parse(JSON.stringify(q));a.qstatus='accepted';await put('invoices',a)}
+  return {inv:inv,state:state};
+}
+async function downloadPdf(d,btn){
+  var old=btn.textContent;btn.disabled=true;btn.textContent='Preparing…';
+  try{await saveFile(fname(d,'pdf'),await makePdf(d));return true}
+  catch(e){toast(e.message||'Could not build the PDF',true);return false}
+  finally{btn.disabled=false;btn.textContent=old}
+}
+async function downloadInvoiceOf(q,btn){
+  btn.disabled=true;
+  var r=await autoInvoice(q);btn.disabled=false;
+  if(!r)return null;                                                          /* the save error is already on screen */
+  if(await downloadPdf(r.inv,btn))toast(r.state==='new'?'Invoice '+r.inv.number+' created and downloaded'
+    :r.state==='updated'?'Invoice '+r.inv.number+' updated from the quotation and downloaded'
+    :r.state==='edited'?'Invoice '+r.inv.number+' was edited separately, so it was downloaded as it is'
+    :'Invoice '+r.inv.number+' downloaded');
+  return r;
+}
+
 /* ---------- actions ---------- */
 function normalizeDraft(){
   var d=draft;
@@ -1389,16 +1444,23 @@ async function act(a,t){
     var snap=JSON.parse(JSON.stringify(draft));
     await loadBrandLogo();
     if(a==='html'){saveFile(fname(snap,'html'),standaloneHTML(snap));return}
-    t.disabled=true;var old=t.textContent;t.textContent='Preparing…';
-    try{var blob=await makePdf(snap);await saveFile(fname(snap,'pdf'),blob)}catch(e){toast(e.message||'Could not build the PDF',true)}
-    t.disabled=false;t.textContent=old;return;
+    await downloadPdf(snap,t);return;
   }
-  if(a==='dup'){var c=JSON.parse(JSON.stringify(draft));c.id=uid();c.number=nextNumber(c.type);c.date=today();c.due=addDays(c.date,15);c.payments=[];c.createdAt=Date.now();openDoc(c,true);toast('Duplicate created. Save to keep it.');return}
-  if(a==='convert'){
-    var q=JSON.parse(JSON.stringify(draft)),n=JSON.parse(JSON.stringify(draft));
-    q.qstatus='accepted';await put('invoices',q);
-    n.id=uid();n.type='invoice';n.number=nextNumber('invoice');n.date=today();n.due=addDays(n.date,15);n.payments=[];n.createdAt=Date.now();delete n.qstatus;
-    openDoc(n,true);toast('Quotation marked accepted. Save the new invoice to keep it.');return;
+  if(a==='dup'){var c=JSON.parse(JSON.stringify(draft));c.id=uid();c.number=nextNumber(c.type);c.date=today();c.due=addDays(c.date,15);c.payments=[];delete c.quoteId;delete c.srcSum;c.createdAt=Date.now();openDoc(c,true);toast('Duplicate created. Save to keep it.');return}
+  if(a==='auto-inv'){
+    if(!(await saveDraft()))return;                                           /* the invoice is made from the saved quotation */
+    var ai=await downloadInvoiceOf(draft,t);
+    if(ai&&view.name==='edit'&&draft&&draft.id===ai.inv.quoteId&&!dirty){draft.qstatus='accepted';render()}
+    return;
+  }
+  if(a==='open-inv'){
+    if(dirty){toast('Save the quotation first.',true);return}
+    var oi=quoteInvoiceOf(draft.id);if(oi)openDoc(oi,false);return;
+  }
+  if(a==='row-pdf'||a==='row-inv'){
+    var rq=S.invoices.find(function(x){return x.id===t.dataset.id});if(!rq)return;
+    if(a==='row-pdf'){await downloadPdf(rq,t);return}
+    await downloadInvoiceOf(rq,t);softRender();return;
   }
   if(a==='delete'){
     if(!armed){armed=true;t.classList.add('armed');t.textContent='Confirm delete';setTimeout(function(){armed=false;if(t.isConnected){t.classList.remove('armed');t.textContent='Delete'}},4000);return}
@@ -1498,6 +1560,7 @@ async function act(a,t){
 
 document.addEventListener('click',function(e){
   var g=e.target.closest('[data-go]');if(g){go(g.dataset.go);return}
+  var rb=e.target.closest('[data-act^="row-"]');if(rb){act(rb.dataset.act,rb);return}   /* buttons inside a clickable row */
   var o=e.target.closest('[data-open]');if(o){var d=S.invoices.find(function(x){return x.id===o.dataset.open});if(d)openDoc(d,false);return}
   var f=e.target.closest('[data-flt]');if(f){flt[f.dataset.flt]=f.dataset.v;render();return}
   var a=e.target.closest('[data-act]');if(a)act(a.dataset.act,a);
