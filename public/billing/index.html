@@ -1043,9 +1043,9 @@ function dashHTML(){
 }
 function docTable(list,btns){
   if(!list.length)return '<p class="hint">Nothing matches.</p>';
-  return '<div class="scroll"><table class="tbl"><thead><tr><th>Number</th><th>Customer</th><th>Date</th><th class="r">Total</th><th class="r">Balance</th><th>Status</th>'+(btns?'<th>Download</th>':'')+'</tr></thead><tbody>'
+  return '<div class="scroll"><table class="tbl"><thead><tr><th>Number</th><th>Customer</th><th>Date</th><th class="r">Total</th><th class="r">Balance</th><th>Status</th>'+(btns?'<th>Actions</th>':'')+'</tr></thead><tbody>'
   +list.map(function(d){var t=totals(d),q=d.type==='quotation';
-    return '<tr class="click" data-open="'+d.id+'"><td class="nowrap"><b>'+esc(d.number)+'</b>'+(q?' <span class="tag">Quote</span>':'')+'</td><td>'+esc(d.customer.name)+'</td><td class="nowrap">'+fdate(d.date)+'</td><td class="r num nowrap">'+money(t.total)+'</td><td class="r num nowrap">'+(q?'—':money(t.due))+'</td><td>'+badge(d)+'</td>'+(btns?'<td class="nowrap"><button class="btn sm" data-act="row-pdf" data-id="'+d.id+'">Quotation</button> <button class="btn sm inv" data-act="row-inv" data-id="'+d.id+'">Invoice</button></td>':'')+'</tr>'}).join('')+'</tbody></table></div>';
+    return '<tr class="click" data-open="'+d.id+'"><td class="nowrap"><b>'+esc(d.number)+'</b>'+(q?' <span class="tag">Quote</span>':'')+'</td><td>'+esc(d.customer.name)+'</td><td class="nowrap">'+fdate(d.date)+'</td><td class="r num nowrap">'+money(t.total)+'</td><td class="r num nowrap">'+(q?'—':money(t.due))+'</td><td>'+badge(d)+'</td>'+(btns?'<td class="nowrap"><button class="btn sm" data-act="row-pdf" data-id="'+d.id+'">Download</button> <button class="btn sm inv" data-act="row-inv" data-id="'+d.id+'">'+(quoteInvoiceOf(d.id)?'Open Invoice':'Convert to Invoice')+'</button></td>':'')+'</tr>'}).join('')+'</tbody></table></div>';
 }
 
 /* ----- documents list (invoices and quotations are separate lists) ----- */
@@ -1138,9 +1138,8 @@ function editHTML(){
   +'<div class="panel"><div class="ph"><h2>Key value highlights (optional)</h2></div><label class="f">Up to 3 lines, written as Heading | short description<textarea class="in" rows="3" data-f="hl" placeholder="High Luminance SMD | 30W DC SMD LEDs designed for max coverage&#10;Heavy Structural Poles | 2.9mm thick galvanized steel poles&#10;Full Turnkey Delivery | Delivery, setup, testing and commissioning">'+esc(d.hl)+'</textarea></label></div>'
   +'<div class="panel"><div class="g2"><label class="f">Notes (printed on the document)<textarea class="in" data-f="notes" rows="3">'+esc(d.notes)+'</textarea></label>'
   +'<label class="f">Terms &amp; conditions'+(isQ?' (use {{ADV_PCT}}, {{ADV_AMT}}, {{BAL_PCT}}, {{BAL_AMT}} for the payment split)':'')+'<textarea class="in" data-f="terms" rows="6">'+esc(d.terms)+'</textarea></label></div></div>'
-  +'<div class="bar"><button class="btn primary" data-act="save">Save</button>'+(isQ?'<button class="btn" data-act="pdf">Download Quotation</button><button class="btn inv" data-act="auto-inv">Download Invoice</button>':'<button class="btn" data-act="pdf">Download PDF</button>')+'<button class="btn" data-act="xlsx">Download Excel</button><button class="btn" data-act="html">Download HTML</button>'
+  +'<div class="bar"><button class="btn primary" data-act="save">Save</button>'+(isQ?'<button class="btn" data-act="pdf">Download Quotation</button><button class="btn inv" data-act="to-inv">'+(quoteInvoiceOf(d.id)?'Open Invoice':'Convert to Invoice')+'</button>':'<button class="btn" data-act="pdf">Download PDF</button>')+'<button class="btn" data-act="xlsx">Download Excel</button><button class="btn" data-act="html">Download HTML</button>'
     +(isNew?'':'<button class="btn" data-act="dup">Duplicate</button><button class="btn danger" data-act="delete" id="delbtn">Delete</button>')
-  +(isQ&&quoteInvoiceOf(d.id)?'<button class="btn" data-act="open-inv">Open '+esc(quoteInvoiceOf(d.id).number)+'</button>':'')
   +'<span class="hint" id="dirtyflag"></span></div>'
   +'</div><div class="prevcol"><div class="sheetwrap" id="sw"><div class="sheetfit" id="sheetfit"></div></div></div></div>';
 }
@@ -1370,15 +1369,16 @@ async function downloadPdf(d,btn){
   catch(e){toast(e.message||'Could not build the PDF',true);return false}
   finally{btn.disabled=false;btn.textContent=old}
 }
-async function downloadInvoiceOf(q,btn){
+/* Quotation -> its invoice, opened in the editor (created the first time, the same one afterwards). */
+async function convertToInvoice(q,btn){
   btn.disabled=true;
   var r=await autoInvoice(q);btn.disabled=false;
-  if(!r)return null;                                                          /* the save error is already on screen */
-  if(await downloadPdf(r.inv,btn))toast(r.state==='new'?'Invoice '+r.inv.number+' created and downloaded'
-    :r.state==='updated'?'Invoice '+r.inv.number+' updated from the quotation and downloaded'
-    :r.state==='edited'?'Invoice '+r.inv.number+' was edited separately, so it was downloaded as it is'
-    :'Invoice '+r.inv.number+' downloaded');
-  return r;
+  if(!r)return;                                                               /* the save error is already on screen */
+  openDoc(r.inv,false);
+  toast(r.state==='new'?'Converted to invoice '+r.inv.number
+    :r.state==='updated'?'Invoice '+r.inv.number+' updated from the quotation'
+    :r.state==='edited'?'Invoice '+r.inv.number+' was edited separately, so it was not changed'
+    :'Invoice '+r.inv.number);
 }
 
 /* ---------- actions ---------- */
@@ -1447,20 +1447,14 @@ async function act(a,t){
     await downloadPdf(snap,t);return;
   }
   if(a==='dup'){var c=JSON.parse(JSON.stringify(draft));c.id=uid();c.number=nextNumber(c.type);c.date=today();c.due=addDays(c.date,15);c.payments=[];delete c.quoteId;delete c.srcSum;c.createdAt=Date.now();openDoc(c,true);toast('Duplicate created. Save to keep it.');return}
-  if(a==='auto-inv'){
-    if(!(await saveDraft()))return;                                           /* the invoice is made from the saved quotation */
-    var ai=await downloadInvoiceOf(draft,t);
-    if(ai&&view.name==='edit'&&draft&&draft.id===ai.inv.quoteId&&!dirty){draft.qstatus='accepted';render()}
+  if(a==='to-inv'){
+    if(await saveDraft())await convertToInvoice(draft,t);                     /* the invoice is made from the saved quotation */
     return;
-  }
-  if(a==='open-inv'){
-    if(dirty){toast('Save the quotation first.',true);return}
-    var oi=quoteInvoiceOf(draft.id);if(oi)openDoc(oi,false);return;
   }
   if(a==='row-pdf'||a==='row-inv'){
     var rq=S.invoices.find(function(x){return x.id===t.dataset.id});if(!rq)return;
     if(a==='row-pdf'){await downloadPdf(rq,t);return}
-    await downloadInvoiceOf(rq,t);softRender();return;
+    await convertToInvoice(rq,t);return;
   }
   if(a==='delete'){
     if(!armed){armed=true;t.classList.add('armed');t.textContent='Confirm delete';setTimeout(function(){armed=false;if(t.isConnected){t.classList.remove('armed');t.textContent='Delete'}},4000);return}
